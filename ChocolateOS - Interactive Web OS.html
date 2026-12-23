@@ -1,0 +1,2008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChocolateOS — Interactive Web OS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        /* Core OS Variables & Theme Tokens */
+        :root {
+            --os-font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --mono-font: 'JetBrains Mono', monospace;
+            --glass-bg: rgba(34, 21, 16, 0.78);
+            --glass-border: rgba(217, 160, 102, 0.18);
+            --glass-highlight: rgba(217, 160, 102, 0.12);
+            --text-primary: #fdf6ef;
+            --text-secondary: #c9a98d;
+            --accent: #d9822b;
+            --accent-glow: rgba(217, 130, 43, 0.42);
+            --window-shadow: 0 24px 60px rgba(15, 8, 4, 0.65), 0 0 0 1px rgba(217, 160, 102, 0.14);
+            --taskbar-bg: rgba(26, 16, 12, 0.86);
+            --input-bg: rgba(20, 12, 9, 0.75);
+        }
+
+        [data-theme="light"] {
+            --glass-bg: rgba(252, 245, 236, 0.84);
+            --glass-border: rgba(110, 68, 42, 0.16);
+            --glass-highlight: rgba(110, 68, 42, 0.08);
+            --text-primary: #2c1810;
+            --text-secondary: #6e4b3a;
+            --accent: #8b4513;
+            --accent-glow: rgba(139, 69, 19, 0.25);
+            --window-shadow: 0 24px 60px rgba(62, 34, 20, 0.2), 0 0 0 1px rgba(110, 68, 42, 0.12);
+            --taskbar-bg: rgba(248, 238, 226, 0.88);
+            --input-bg: rgba(255, 250, 244, 0.92);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: var(--os-font);
+            color: var(--text-primary);
+            background-color: #160c08;
+        }
+
+        /* Boot Screen */
+        #boot-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: radial-gradient(circle at center, #2c1810 0%, #140b07 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.45s ease, visibility 0.45s ease;
+            cursor: pointer;
+        }
+
+        #boot-screen.boot-hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* Desktop Container */
+        #desktop {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #160c08;
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* Dual-layer cross-fade wallpaper system with ambient motion */
+        .wallpaper-layer {
+            position: absolute;
+            inset: -6%;
+            background-size: 140% 140%;
+            background-position: center;
+            transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                        transform 1.1s cubic-bezier(0.22, 1, 0.36, 1),
+                        filter 0.85s ease;
+            will-change: opacity, transform, filter;
+            animation: wpDrift 24s ease-in-out infinite alternate;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .wallpaper-layer.wp-entering {
+            opacity: 0;
+            transform: scale(1.08);
+            filter: blur(12px);
+        }
+
+        .wallpaper-layer.wp-active {
+            opacity: 1;
+            transform: scale(1);
+            filter: blur(0px);
+        }
+
+        .wallpaper-layer.wp-exiting {
+            opacity: 0;
+            transform: scale(0.97);
+            filter: blur(6px);
+        }
+
+        @keyframes wpDrift {
+            0%   { background-position: 0% 20%; }
+            50%  { background-position: 100% 70%; }
+            100% { background-position: 35% 100%; }
+        }
+
+        /* Floating ambient cocoa/caramel glow orbs */
+        .ambient-orb {
+            position: absolute;
+            border-radius: 999px;
+            pointer-events: none;
+            filter: blur(64px);
+            opacity: 0.38;
+            z-index: 1;
+            will-change: transform;
+        }
+
+        .orb-1 {
+            width: 340px;
+            height: 340px;
+            top: 8%;
+            left: 12%;
+            background: radial-gradient(circle, rgba(217, 130, 43, 0.65), transparent 70%);
+            animation: orbFloat1 18s ease-in-out infinite alternate;
+        }
+
+        .orb-2 {
+            width: 420px;
+            height: 420px;
+            bottom: 10%;
+            right: 8%;
+            background: radial-gradient(circle, rgba(160, 82, 45, 0.6), transparent 70%);
+            animation: orbFloat2 22s ease-in-out infinite alternate;
+        }
+
+        .orb-3 {
+            width: 260px;
+            height: 260px;
+            top: 45%;
+            left: 48%;
+            background: radial-gradient(circle, rgba(245, 176, 98, 0.4), transparent 70%);
+            animation: orbFloat3 16s ease-in-out infinite alternate;
+        }
+
+        [data-theme="light"] .ambient-orb {
+            opacity: 0.28;
+        }
+
+        @keyframes orbFloat1 {
+            0%   { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(80px, 60px) scale(1.15); }
+        }
+        @keyframes orbFloat2 {
+            0%   { transform: translate(0, 0) scale(1.05); }
+            100% { transform: translate(-70px, -55px) scale(0.92); }
+        }
+        @keyframes orbFloat3 {
+            0%   { transform: translate(-40px, 30px) scale(0.9); }
+            100% { transform: translate(55px, -45px) scale(1.12); }
+        }
+
+        .wp-nebula {
+            background:
+                radial-gradient(circle at 18% 22%, rgba(217, 130, 43, 0.35), transparent 44%),
+                radial-gradient(circle at 82% 18%, rgba(139, 69, 19, 0.45), transparent 46%),
+                radial-gradient(circle at 52% 85%, rgba(92, 45, 22, 0.48), transparent 50%),
+                linear-gradient(135deg, #160c08 0%, #2a1710 52%, #1b0e09 100%);
+        }
+
+        .wp-aurora {
+            background:
+                radial-gradient(ellipse at 25% 15%, rgba(245, 176, 98, 0.38), transparent 50%),
+                radial-gradient(ellipse at 75% 30%, rgba(180, 105, 52, 0.42), transparent 50%),
+                radial-gradient(ellipse at 50% 90%, rgba(102, 54, 28, 0.45), transparent 55%),
+                linear-gradient(180deg, #1c100a 0%, #2e1a11 55%, #160c08 100%);
+        }
+
+        .wp-sunset {
+            background:
+                radial-gradient(circle at 75% 25%, rgba(235, 140, 70, 0.48), transparent 45%),
+                radial-gradient(circle at 25% 70%, rgba(140, 62, 48, 0.44), transparent 48%),
+                radial-gradient(circle at 50% 10%, rgba(190, 110, 60, 0.35), transparent 50%),
+                linear-gradient(145deg, #24110b 0%, #3d1d14 48%, #1d0e09 100%);
+        }
+
+        .wp-minimal {
+            background:
+                radial-gradient(circle at 50% 0%, rgba(255, 248, 238, 0.65), transparent 55%),
+                linear-gradient(160deg, #f5e6d3 0%, #e6ccb2 50%, #c9a686 100%);
+        }
+
+        /* Smooth Theme Transitions */
+        body, .os-glass, #taskbar, #start-menu, .window-titlebar, .window-content {
+            transition: background-color 0.38s ease, color 0.38s ease, border-color 0.38s ease, box-shadow 0.38s ease;
+        }
+
+        /* Glass Surface Utility */
+        .os-glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(22px) saturate(150%);
+            -webkit-backdrop-filter: blur(22px) saturate(150%);
+            border: 1px solid var(--glass-border);
+        }
+
+        /* Desktop Icons */
+        .desktop-icon {
+            position: absolute;
+            width: 84px;
+            padding: 8px 6px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: background 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+            touch-action: none;
+            z-index: 2;
+        }
+
+        .desktop-icon:hover {
+            background: rgba(255, 255, 255, 0.14);
+            transform: translateY(-3px);
+        }
+
+        .desktop-icon:active {
+            transform: scale(0.94);
+        }
+
+        .desktop-icon.selected {
+            background: rgba(217, 130, 43, 0.25);
+            box-shadow: inset 0 0 0 1px rgba(217, 130, 43, 0.5);
+        }
+
+        .desktop-icon .icon-label {
+            font-size: 11.5px;
+            font-weight: 500;
+            text-align: center;
+            color: #f8fafc;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+            line-height: 1.25;
+            word-break: break-word;
+        }
+
+        /* Windows */
+        .os-window {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: var(--window-shadow);
+            animation: winOpen 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            min-width: 280px;
+            min-height: 200px;
+            transform-origin: center center;
+            transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                        height 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                        top 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                        left 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                        border-radius 0.28s ease,
+                        transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.24s ease;
+        }
+
+        .os-window.dragging,
+        .os-window.resizing {
+            transition: none !important;
+        }
+
+        .os-window.closing {
+            opacity: 0 !important;
+            transform: scale(0.92) translateY(14px) !important;
+            pointer-events: none !important;
+        }
+
+        .os-window.minimizing {
+            opacity: 0 !important;
+            transform: translateY(140px) scale(0.55) !important;
+            pointer-events: none !important;
+        }
+
+        .os-window.minimized {
+            display: none !important;
+        }
+
+        .os-window.restoring {
+            animation: winRestore 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .os-window.maximized {
+            top: 0 !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: calc(100vh - 54px) !important;
+            border-radius: 0 !important;
+        }
+
+        @keyframes winOpen {
+            from { opacity: 0; transform: scale(0.92) translateY(16px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        @keyframes winRestore {
+            from { opacity: 0; transform: translateY(100px) scale(0.65); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .window-titlebar {
+            height: 38px;
+            padding: 0 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--glass-border);
+            background: var(--glass-highlight);
+            cursor: grab;
+            flex-shrink: 0;
+        }
+
+        .window-titlebar:active {
+            cursor: grabbing;
+        }
+
+        .win-btn {
+            width: 12px;
+            height: 12px;
+            border-radius: 999px;
+            border: none;
+            cursor: pointer;
+            transition: transform 0.15s ease, filter 0.15s ease;
+        }
+
+        .win-btn:hover {
+            transform: scale(1.15);
+            filter: brightness(1.12);
+        }
+
+        .window-content {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+            user-select: text;
+        }
+
+        .resize-handle {
+            position: absolute;
+            right: 0;
+            bottom: 0;
+            width: 16px;
+            height: 16px;
+            cursor: nwse-resize;
+            z-index: 5;
+        }
+
+        .resize-handle::after {
+            content: '';
+            position: absolute;
+            right: 4px;
+            bottom: 4px;
+            width: 7px;
+            height: 7px;
+            border-right: 2px solid var(--text-secondary);
+            border-bottom: 2px solid var(--text-secondary);
+            opacity: 0.6;
+        }
+
+        /* Taskbar */
+        #taskbar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 54px;
+            padding: 0 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--taskbar-bg);
+            backdrop-filter: blur(22px) saturate(160%);
+            -webkit-backdrop-filter: blur(22px) saturate(160%);
+            border-top: 1px solid var(--glass-border);
+            z-index: 1000;
+        }
+
+        .taskbar-icon {
+            position: relative;
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+            border: none;
+            background: transparent;
+        }
+
+        .taskbar-icon:hover {
+            background: var(--glass-highlight);
+            transform: translateY(-2px);
+        }
+
+        .taskbar-icon:active {
+            transform: scale(0.92);
+        }
+
+        .taskbar-icon.active-indicator::after {
+            content: '';
+            position: absolute;
+            bottom: 2px;
+            width: 14px;
+            height: 3px;
+            border-radius: 999px;
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent-glow);
+        }
+
+        /* Start Menu */
+        #start-menu {
+            position: fixed;
+            left: 12px;
+            bottom: 64px;
+            width: 320px;
+            max-width: calc(100vw - 24px);
+            border-radius: 18px;
+            padding: 16px;
+            z-index: 1100;
+            box-shadow: var(--window-shadow);
+            transform-origin: bottom left;
+            transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.24s ease;
+        }
+
+        #start-menu.hidden-menu {
+            opacity: 0;
+            transform: translateY(14px) scale(0.95);
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* Calculator Buttons */
+        .calc-btn {
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 500;
+            border: 1px solid var(--glass-border);
+            cursor: pointer;
+            transition: transform 0.12s ease, filter 0.15s ease;
+        }
+
+        .calc-btn:hover {
+            filter: brightness(1.12);
+        }
+
+        .calc-btn:active {
+            transform: scale(0.94);
+        }
+
+        /* Toast Notification */
+        #os-toast {
+            position: fixed;
+            right: 16px;
+            bottom: 68px;
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-size: 12.5px;
+            font-weight: 500;
+            z-index: 1500;
+            box-shadow: var(--window-shadow);
+            transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s ease;
+        }
+
+        #os-toast.toast-hidden {
+            opacity: 0;
+            transform: translateY(10px);
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* Camera Shutter Flash */
+        @keyframes shutterFlash {
+            0%   { opacity: 0.9; }
+            100% { opacity: 0; }
+        }
+        .camera-flash {
+            animation: shutterFlash 0.35s ease-out forwards;
+        }
+
+        /* Smooth OS Refresh Shimmer */
+        @keyframes osRefreshShimmer {
+            0%   { opacity: 1; filter: brightness(1); }
+            45%  { opacity: 0.86; filter: brightness(1.12) blur(1px); }
+            100% { opacity: 1; filter: brightness(1) blur(0); }
+        }
+        .os-refreshing {
+            animation: osRefreshShimmer 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Floating PrintScreen Banner */
+        #printscreen-banner {
+            position: fixed;
+            top: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(0);
+            max-width: min(90vw, 560px);
+            padding: 14px 24px;
+            border-radius: 16px;
+            font-size: 16px;
+            font-weight: 600;
+            text-align: center;
+            z-index: 2000;
+            cursor: pointer;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(217, 160, 102, 0.35);
+            transition: opacity 0.28s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.28s ease;
+        }
+
+        #printscreen-banner.banner-hidden {
+            opacity: 0;
+            transform: translateX(-50%) translateY(-18px) scale(0.95);
+            visibility: hidden;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body data-theme="dark">
+
+    <!-- Boot Screen (click anywhere to skip) -->
+    <div id="boot-screen" onclick="NovaOS.dismissBootScreen()" title="Click to skip">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-900 flex items-center justify-center text-white text-3xl font-bold shadow-2xl mb-4 border border-amber-400/30">
+            C
+        </div>
+        <h1 class="text-amber-50 text-2xl font-semibold tracking-wide mb-3">ChocolateOS</h1>
+        <div class="w-44 h-1.5 bg-stone-800 rounded-full overflow-hidden mb-3">
+            <div id="boot-bar" class="h-full bg-gradient-to-r from-amber-400 to-amber-700 w-0 transition-all duration-700 ease-out"></div>
+        </div>
+        <span class="text-[11px] text-amber-200/50 tracking-wide">Tap anywhere to skip</span>
+    </div>
+
+    <!-- Desktop Environment -->
+    <div id="desktop">
+        <!-- Dual Wallpaper Layers for smooth cross-fade transitions -->
+        <div id="wp-layer-a" class="wallpaper-layer wp-nebula wp-active"></div>
+        <div id="wp-layer-b" class="wallpaper-layer wp-entering"></div>
+
+        <!-- Subtle Ambient Bokeh Glow Orbs -->
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+        <div class="ambient-orb orb-3"></div>
+
+        <!-- Desktop Icons Layer -->
+        <div id="desktop-icons" class="absolute inset-0 bottom-[54px] z-[2]"></div>
+
+        <!-- Windows Layer -->
+        <div id="windows-layer" class="absolute inset-0 bottom-[54px] pointer-events-none z-[10]"></div>
+    </div>
+
+    <!-- Start Menu -->
+    <div id="start-menu" class="os-glass hidden-menu">
+        <div class="flex items-center gap-3 pb-3 mb-3 border-b border-[var(--glass-border)]">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-amber-900 flex items-center justify-center text-white font-bold text-sm shadow">C</div>
+            <div>
+                <div class="text-sm font-semibold leading-tight">ChocolateOS</div>
+                <div class="text-xs text-[var(--text-secondary)]">Crafted Cocoa Workspace</div>
+            </div>
+        </div>
+
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-2 px-1">Pinned Apps</div>
+        <div id="start-apps-grid" class="grid grid-cols-3 gap-2 mb-4"></div>
+
+        <div class="flex items-center justify-between pt-3 border-t border-[var(--glass-border)]">
+            <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                <span id="start-user-label">guest@chocolateos</span>
+            </div>
+            <button onclick="NovaOS.notify('Session locked (demo mode)')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--glass-highlight)] hover:bg-red-500/20 hover:text-red-400 transition-colors">
+                Lock
+            </button>
+        </div>
+    </div>
+
+    <!-- Taskbar -->
+    <div id="taskbar">
+        <!-- Left: Start & Pinned Apps -->
+        <div class="flex items-center gap-1.5 overflow-x-auto">
+            <button id="start-btn" onclick="NovaOS.toggleStartMenu(event)" class="taskbar-icon bg-gradient-to-br from-amber-500/20 to-amber-900/30 border border-amber-500/30 shrink-0" title="Start Menu">
+                <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="4" y="4" width="7" height="7" rx="1.5"/>
+                    <rect x="13" y="4" width="7" height="7" rx="1.5"/>
+                    <rect x="4" y="13" width="7" height="7" rx="1.5"/>
+                    <rect x="13" y="13" width="7" height="7" rx="1.5"/>
+                </svg>
+            </button>
+            <div class="w-px h-6 bg-[var(--glass-border)] mx-1 shrink-0"></div>
+            <div id="taskbar-apps" class="flex items-center gap-1"></div>
+        </div>
+
+        <!-- Right: System Tray -->
+        <div class="flex items-center gap-2 sm:gap-3 px-2 py-1 rounded-xl bg-[var(--glass-highlight)] shrink-0">
+            <button onclick="NovaOS.notify('Wi-Fi: Connected to CocoaNet-5G')" class="p-1.5 rounded-lg hover:bg-white/10 transition-colors" title="Wi-Fi Connected">
+                <svg class="w-4 h-4 text-[var(--text-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+                    <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                    <line x1="12" y1="20" x2="12.01" y2="20"></line>
+                </svg>
+            </button>
+            <button onclick="NovaOS.notify('System Volume: 75%')" class="p-1.5 rounded-lg hover:bg-white/10 transition-colors" title="Volume">
+                <svg class="w-4 h-4 text-[var(--text-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                </svg>
+            </button>
+            <div class="text-right leading-tight pr-1 min-w-[64px]">
+                <div id="tray-time" class="text-xs font-semibold tabular-nums">12:00 PM</div>
+                <div id="tray-date" class="text-[10px] text-[var(--text-secondary)] tabular-nums">Dec 23</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="os-toast" class="os-glass toast-hidden"></div>
+
+    <!-- Floating PrintScreen Overlay Banner -->
+    <div id="printscreen-banner" class="os-glass banner-hidden" onclick="NovaOS.hidePrintScreen()" title="Click to dismiss"></div>
+
+    <script>
+        /**
+         * ChocolateOS Core Engine
+         * Manages virtual filesystem, window stacking, drag/resize, smooth animations, and built-in apps.
+         */
+        const NovaOS = {
+            zIndexCounter: 100,
+            windows: {},
+            activeWindowId: null,
+            theme: 'dark',
+            wallpaper: 'wp-nebula',
+            username: 'guest',
+            bootTime: Date.now(),
+            bootDismissed: false,
+
+            // Camera state
+            cameraStream: null,
+            cameraPhotos: [],
+            cameraMirrored: true,
+            cameraFilter: 'none',
+            cameraSimRAF: null,
+
+            // Chrome state
+            chromeTabs: [],
+            chromeActiveTabId: null,
+            chromeTabCounter: 0,
+
+            // Virtual Filesystem
+            fs: {
+                'Documents': {
+                    type: 'folder',
+                    children: {
+                        'welcome.txt': {
+                            type: 'file',
+                            content: 'Welcome to ChocolateOS!\n\nYou can:\n- Drag desktop icons anywhere\n- Move, resize, minimize & maximize windows\n- Open Camera & Google Chrome from the desktop or taskbar\n- Create and save notes right into this filesystem\n- Use the Terminal (try typing "help")'
+                        },
+                        'roadmap.txt': {
+                            type: 'file',
+                            content: 'ChocolateOS Q1 Goals:\n1. Rich cocoa glassmorphism UI [Done]\n2. Animated wallpapers & smooth window physics [Done]\n3. Camera & Chrome apps [Done]'
+                        }
+                    }
+                },
+                'Pictures': {
+                    type: 'folder',
+                    children: {
+                        'espresso_preview.txt': {
+                            type: 'file',
+                            content: '[Image Metadata]\nName: Dark Espresso\nResolution: 3840x2160\nPalette: Deep Cocoa, Roasted Espresso, Caramel'
+                        },
+                        'caramel_preview.txt': {
+                            type: 'file',
+                            content: '[Image Metadata]\nName: Warm Caramel\nResolution: 3840x2160\nPalette: Amber Caramel, Milk Chocolate, Cream'
+                        }
+                    }
+                },
+                'Notes': {
+                    type: 'folder',
+                    children: {
+                        'todo.txt': {
+                            type: 'file',
+                            content: '- Try switching wallpapers in Settings\n- Snap a photo in Camera\n- Browse inside Google Chrome\n- Run "theme light" in Terminal for Latte mode'
+                        }
+                    }
+                }
+            },
+
+            // Built-in App Registry (7 Apps)
+            apps: [
+                {
+                    id: 'explorer',
+                    name: 'Files',
+                    color: 'from-amber-400 to-orange-500',
+                    icon: `<svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`,
+                    defaultWidth: 600,
+                    defaultHeight: 400
+                },
+                {
+                    id: 'chrome',
+                    name: 'Chrome',
+                    color: 'from-amber-500 via-rose-500 to-emerald-500',
+                    icon: `<svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="4"></circle><line x1="21.17" y1="8" x2="12" y2="8"></line><line x1="3.95" y1="6.06" x2="8.54" y2="14"></line><line x1="10.88" y1="21.94" x2="15.46" y2="14"></line></svg>`,
+                    defaultWidth: 780,
+                    defaultHeight: 500
+                },
+                {
+                    id: 'camera',
+                    name: 'Camera',
+                    color: 'from-stone-700 to-amber-800',
+                    icon: `<svg class="w-6 h-6 text-amber-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>`,
+                    defaultWidth: 640,
+                    defaultHeight: 470
+                },
+                {
+                    id: 'notepad',
+                    name: 'Notepad',
+                    color: 'from-sky-400 to-blue-600',
+                    icon: `<svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>`,
+                    defaultWidth: 520,
+                    defaultHeight: 380
+                },
+                {
+                    id: 'calculator',
+                    name: 'Calculator',
+                    color: 'from-emerald-400 to-teal-600',
+                    icon: `<svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="8" y1="10" x2="8.01" y2="10"></line><line x1="12" y1="10" x2="12.01" y2="10"></line><line x1="16" y1="10" x2="16.01" y2="10"></line><line x1="8" y1="14" x2="8.01" y2="14"></line><line x1="12" y1="14" x2="12.01" y2="14"></line><line x1="16" y1="14" x2="16.01" y2="14"></line><line x1="8" y1="18" x2="8.01" y2="18"></line><line x1="12" y1="18" x2="16" y2="18"></line></svg>`,
+                    defaultWidth: 310,
+                    defaultHeight: 430
+                },
+                {
+                    id: 'terminal',
+                    name: 'Terminal',
+                    color: 'from-slate-600 to-slate-900',
+                    icon: `<svg class="w-6 h-6 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>`,
+                    defaultWidth: 560,
+                    defaultHeight: 360
+                },
+                {
+                    id: 'settings',
+                    name: 'Settings',
+                    color: 'from-violet-500 to-fuchsia-600',
+                    icon: `<svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`,
+                    defaultWidth: 500,
+                    defaultHeight: 400
+                }
+            ],
+
+            // Safe Initialization Sequence
+            init() {
+                try { this.renderDesktopIcons(); } catch (err) { console.error('Desktop icons init failed:', err); }
+                try { this.renderTaskbar(); } catch (err) { console.error('Taskbar init failed:', err); }
+                try { this.renderStartMenu(); } catch (err) { console.error('Start menu init failed:', err); }
+                try { this.startClock(); } catch (err) { console.error('Clock init failed:', err); }
+
+                // Close start menu & deselect icons when clicking desktop
+                document.getElementById('desktop')?.addEventListener('click', () => {
+                    document.getElementById('start-menu')?.classList.add('hidden-menu');
+                    document.querySelectorAll('.desktop-icon').forEach(i => i.classList.remove('selected'));
+                });
+
+                // Animate boot progress bar
+                const bar = document.getElementById('boot-bar');
+                if (bar) {
+                    setTimeout(() => { bar.style.width = '100%'; }, 80);
+                }
+
+                // Reliably dismiss boot screen within ~1.4s
+                setTimeout(() => this.dismissBootScreen(), 1300);
+            },
+
+            dismissBootScreen() {
+                if (this.bootDismissed) return;
+                this.bootDismissed = true;
+                try {
+                    const boot = document.getElementById('boot-screen');
+                    if (boot) {
+                        boot.classList.add('boot-hidden');
+                        setTimeout(() => {
+                            boot.style.display = 'none';
+                            boot.style.pointerEvents = 'none';
+                        }, 460);
+                    }
+                    // Open welcome note automatically
+                    this.openApp('notepad', { folder: 'Documents', filename: 'welcome.txt' });
+                } catch (err) {
+                    console.error('Boot dismiss error:', err);
+                    const boot = document.getElementById('boot-screen');
+                    if (boot) {
+                        boot.style.display = 'none';
+                        boot.style.pointerEvents = 'none';
+                    }
+                }
+            },
+
+            // Live Clock
+            startClock() {
+                const update = () => {
+                    const now = new Date();
+                    const t = document.getElementById('tray-time');
+                    const d = document.getElementById('tray-date');
+                    if (t) t.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    if (d) d.textContent = now.toLocaleDateString([], { month: 'short', day: 'numeric' });
+                };
+                update();
+                setInterval(update, 1000);
+            },
+
+            // Toast Notification
+            notify(msg) {
+                const toast = document.getElementById('os-toast');
+                if (!toast) return;
+                toast.textContent = msg;
+                toast.classList.remove('toast-hidden');
+                clearTimeout(this._toastTimer);
+                this._toastTimer = setTimeout(() => toast.classList.add('toast-hidden'), 2600);
+            },
+
+            // Theme & Animated Dual-Layer Wallpaper
+            setTheme(mode) {
+                this.theme = mode === 'light' ? 'light' : 'dark';
+                document.body.setAttribute('data-theme', this.theme);
+                this.notify(`Theme switched to ${this.theme === 'light' ? 'Creamy Latte' : 'Dark Espresso'}`);
+            },
+
+            setWallpaper(wpClass) {
+                if (this.wallpaper === wpClass) return;
+                const names = {
+                    'wp-nebula': 'Dark Cocoa',
+                    'wp-aurora': 'Caramel Swirl',
+                    'wp-sunset': 'Spiced Mocha',
+                    'wp-minimal': 'Vanilla Cream'
+                };
+                const layerA = document.getElementById('wp-layer-a');
+                const layerB = document.getElementById('wp-layer-b');
+                if (!layerA || !layerB) return;
+
+                const isAActive = layerA.classList.contains('wp-active');
+                const outgoing = isAActive ? layerA : layerB;
+                const incoming = isAActive ? layerB : layerA;
+
+                incoming.className = `wallpaper-layer ${wpClass} wp-entering`;
+                void incoming.offsetWidth; // trigger transition
+
+                outgoing.classList.remove('wp-active');
+                outgoing.classList.add('wp-exiting');
+                incoming.classList.remove('wp-entering');
+                incoming.classList.add('wp-active');
+
+                this.wallpaper = wpClass;
+                this.notify(`Wallpaper changed to ${names[wpClass] || 'New Wallpaper'}`);
+            },
+
+            // Start Menu Toggle
+            toggleStartMenu(e) {
+                e.stopPropagation();
+                document.getElementById('start-menu')?.classList.toggle('hidden-menu');
+            },
+
+            // Render Draggable Desktop Icons (auto-wrap columns on small screens)
+            renderDesktopIcons() {
+                const container = document.getElementById('desktop-icons');
+                if (!container) return;
+                container.innerHTML = '';
+                const usableHeight = Math.max(300, window.innerHeight - 100);
+                const maxPerCol = Math.max(3, Math.floor(usableHeight / 96));
+
+                this.apps.forEach((app, idx) => {
+                    const col = Math.floor(idx / maxPerCol);
+                    const row = idx % maxPerCol;
+                    const el = document.createElement('div');
+                    el.className = 'desktop-icon';
+                    el.style.left = `${20 + col * 96}px`;
+                    el.style.top = `${20 + row * 96}px`;
+                    el.innerHTML = `
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br ${app.color} flex items-center justify-center shadow-lg">
+                            ${app.icon}
+                        </div>
+                        <span class="icon-label">${app.name}</span>
+                    `;
+
+                    el.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        document.querySelectorAll('.desktop-icon').forEach(i => i.classList.remove('selected'));
+                        el.classList.add('selected');
+                    });
+                    el.addEventListener('dblclick', () => this.openApp(app.id));
+
+                    this.makeDraggableIcon(el);
+                    container.appendChild(el);
+                });
+            },
+
+            makeDraggableIcon(el) {
+                let startX, startY, origX, origY, dragging = false;
+                const onStart = (e) => {
+                    const point = e.touches ? e.touches[0] : e;
+                    startX = point.clientX;
+                    startY = point.clientY;
+                    origX = parseFloat(el.style.left) || 0;
+                    origY = parseFloat(el.style.top) || 0;
+                    dragging = true;
+                };
+                const onMove = (e) => {
+                    if (!dragging) return;
+                    const point = e.touches ? e.touches[0] : e;
+                    const maxX = window.innerWidth - el.offsetWidth;
+                    const maxY = window.innerHeight - 54 - el.offsetHeight;
+                    el.style.left = `${Math.max(0, Math.min(maxX, origX + (point.clientX - startX)))}px`;
+                    el.style.top = `${Math.max(0, Math.min(maxY, origY + (point.clientY - startY)))}px`;
+                };
+                const onEnd = () => { dragging = false; };
+
+                el.addEventListener('mousedown', onStart);
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onEnd);
+                el.addEventListener('touchstart', onStart, { passive: true });
+                window.addEventListener('touchmove', onMove, { passive: true });
+                window.addEventListener('touchend', onEnd);
+            },
+
+            renderTaskbar() {
+                const container = document.getElementById('taskbar-apps');
+                if (!container) return;
+                container.innerHTML = '';
+                this.apps.forEach(app => {
+                    const btn = document.createElement('button');
+                    btn.id = `tb-${app.id}`;
+                    btn.className = 'taskbar-icon shrink-0';
+                    btn.title = app.name;
+                    btn.innerHTML = `<div class="w-7 h-7 rounded-lg bg-gradient-to-br ${app.color} flex items-center justify-center shadow-sm scale-90">${app.icon}</div>`;
+                    btn.onclick = () => this.toggleAppFromTaskbar(app.id);
+                    container.appendChild(btn);
+                });
+            },
+
+            renderStartMenu() {
+                const grid = document.getElementById('start-apps-grid');
+                if (!grid) return;
+                grid.innerHTML = '';
+                this.apps.forEach(app => {
+                    const btn = document.createElement('button');
+                    btn.className = 'flex flex-col items-center gap-1.5 p-2.5 rounded-xl hover:bg-[var(--glass-highlight)] transition-colors';
+                    btn.innerHTML = `
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br ${app.color} flex items-center justify-center shadow">${app.icon}</div>
+                        <span class="text-xs font-medium">${app.name}</span>
+                    `;
+                    btn.onclick = () => {
+                        this.openApp(app.id);
+                        document.getElementById('start-menu')?.classList.add('hidden-menu');
+                    };
+                    grid.appendChild(btn);
+                });
+            },
+
+            updateTaskbarIndicators() {
+                this.apps.forEach(app => {
+                    const btn = document.getElementById(`tb-${app.id}`);
+                    if (!btn) return;
+                    if (this.windows[app.id]) btn.classList.add('active-indicator');
+                    else btn.classList.remove('active-indicator');
+                });
+            },
+
+            toggleAppFromTaskbar(appId) {
+                const win = this.windows[appId];
+                if (!win) {
+                    this.openApp(appId);
+                } else if (win.el.classList.contains('minimized')) {
+                    win.el.classList.remove('minimized', 'minimizing');
+                    win.el.classList.add('restoring');
+                    setTimeout(() => win.el.classList.remove('restoring'), 300);
+                    this.focusWindow(appId);
+                } else if (this.activeWindowId === appId) {
+                    this.minimizeWindow(appId);
+                } else {
+                    this.focusWindow(appId);
+                }
+            },
+
+            focusWindow(appId) {
+                const win = this.windows[appId];
+                if (!win) return;
+                this.zIndexCounter += 1;
+                win.el.style.zIndex = this.zIndexCounter;
+                this.activeWindowId = appId;
+            },
+
+            minimizeWindow(appId) {
+                const win = this.windows[appId];
+                if (!win || win.el.classList.contains('minimizing')) return;
+                win.el.classList.add('minimizing');
+                setTimeout(() => {
+                    win.el.classList.add('minimized');
+                    win.el.classList.remove('minimizing');
+                }, 240);
+            },
+
+            toggleMaximize(appId) {
+                const win = this.windows[appId];
+                if (win) win.el.classList.toggle('maximized');
+            },
+
+            closeWindow(appId) {
+                const win = this.windows[appId];
+                if (!win || win.el.classList.contains('closing')) return;
+                if (appId === 'camera') this.stopCamera();
+                win.el.classList.add('closing');
+                setTimeout(() => {
+                    win.el.remove();
+                    delete this.windows[appId];
+                    this.updateTaskbarIndicators();
+                }, 220);
+            },
+
+            openApp(appId, payload = null) {
+                const app = this.apps.find(a => a.id === appId);
+                if (!app) return;
+
+                if (this.windows[appId]) {
+                    this.windows[appId].el.classList.remove('minimized', 'minimizing');
+                    this.focusWindow(appId);
+                    if (appId === 'notepad' && payload) {
+                        this.loadNoteIntoEditor(payload.folder, payload.filename);
+                    }
+                    return;
+                }
+
+                const winEl = document.createElement('div');
+                const w = Math.min(app.defaultWidth, window.innerWidth - 24);
+                const h = Math.min(app.defaultHeight, window.innerHeight - 90);
+                const offset = (Object.keys(this.windows).length % 5) * 26;
+                const left = Math.max(12, Math.min(window.innerWidth - w - 12, (window.innerWidth - w) / 2 + offset));
+                const top = Math.max(12, Math.min(window.innerHeight - 54 - h - 12, 48 + offset));
+
+                winEl.className = 'os-window os-glass pointer-events-auto';
+                winEl.style.width = `${w}px`;
+                winEl.style.height = `${h}px`;
+                winEl.style.left = `${left}px`;
+                winEl.style.top = `${top}px`;
+
+                winEl.innerHTML = `
+                    <div class="window-titlebar" data-app="${appId}">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-5 h-5 rounded-md bg-gradient-to-br ${app.color} flex items-center justify-center scale-90">
+                                <div class="scale-50">${app.icon}</div>
+                            </div>
+                            <span class="text-xs font-semibold tracking-wide">${app.name}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button class="win-btn bg-amber-400" title="Minimize" onclick="NovaOS.minimizeWindow('${appId}')"></button>
+                            <button class="win-btn bg-emerald-400" title="Maximize" onclick="NovaOS.toggleMaximize('${appId}')"></button>
+                            <button class="win-btn bg-rose-500" title="Close" onclick="NovaOS.closeWindow('${appId}')"></button>
+                        </div>
+                    </div>
+                    <div class="window-content" id="content-${appId}"></div>
+                    <div class="resize-handle" data-resize="${appId}"></div>
+                `;
+
+                document.getElementById('windows-layer').appendChild(winEl);
+                this.windows[appId] = { el: winEl };
+                this.focusWindow(appId);
+                this.updateTaskbarIndicators();
+
+                winEl.addEventListener('mousedown', () => this.focusWindow(appId));
+                this.enableWindowDrag(winEl, appId);
+                this.enableWindowResize(winEl);
+
+                // Mount app content safely
+                try {
+                    const contentEl = document.getElementById(`content-${appId}`);
+                    if (appId === 'explorer') this.mountExplorer(contentEl);
+                    if (appId === 'chrome') this.mountChrome(contentEl);
+                    if (appId === 'camera') this.mountCamera(contentEl);
+                    if (appId === 'notepad') this.mountNotepad(contentEl, payload);
+                    if (appId === 'calculator') this.mountCalculator(contentEl);
+                    if (appId === 'terminal') this.mountTerminal(contentEl);
+                    if (appId === 'settings') this.mountSettings(contentEl);
+                } catch (err) {
+                    console.error(`Failed to mount app "${appId}":`, err);
+                }
+            },
+
+            // Window Dragging & Resizing
+            enableWindowDrag(winEl, appId) {
+                const titlebar = winEl.querySelector('.window-titlebar');
+                if (!titlebar) return;
+                let dragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+                const onStart = (e) => {
+                    if (e.target.closest('.win-btn') || winEl.classList.contains('maximized')) return;
+                    const point = e.touches ? e.touches[0] : e;
+                    dragging = true;
+                    winEl.classList.add('dragging');
+                    startX = point.clientX;
+                    startY = point.clientY;
+                    origLeft = parseFloat(winEl.style.left) || 0;
+                    origTop = parseFloat(winEl.style.top) || 0;
+                    this.focusWindow(appId);
+                };
+                const onMove = (e) => {
+                    if (!dragging) return;
+                    const point = e.touches ? e.touches[0] : e;
+                    winEl.style.left = `${origLeft + (point.clientX - startX)}px`;
+                    winEl.style.top = `${Math.max(0, origTop + (point.clientY - startY))}px`;
+                };
+                const onEnd = () => {
+                    if (!dragging) return;
+                    dragging = false;
+                    winEl.classList.remove('dragging');
+                };
+
+                titlebar.addEventListener('mousedown', onStart);
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onEnd);
+                titlebar.addEventListener('touchstart', onStart, { passive: true });
+                window.addEventListener('touchmove', onMove, { passive: true });
+                window.addEventListener('touchend', onEnd);
+            },
+
+            enableWindowResize(winEl) {
+                const handle = winEl.querySelector('.resize-handle');
+                if (!handle) return;
+                let resizing = false, startX = 0, startY = 0, origW = 0, origH = 0;
+
+                const onStart = (e) => {
+                    e.stopPropagation();
+                    resizing = true;
+                    winEl.classList.add('resizing');
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    origW = winEl.offsetWidth;
+                    origH = winEl.offsetHeight;
+                };
+                const onMove = (e) => {
+                    if (!resizing) return;
+                    winEl.style.width = `${Math.max(280, origW + (e.clientX - startX))}px`;
+                    winEl.style.height = `${Math.max(200, origH + (e.clientY - startY))}px`;
+                };
+                const onEnd = () => {
+                    if (!resizing) return;
+                    resizing = false;
+                    winEl.classList.remove('resizing');
+                };
+
+                handle.addEventListener('mousedown', onStart);
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onEnd);
+            },
+
+            // (a) File Explorer
+            mountExplorer(container, currentFolder = null) {
+                if (!container) return;
+                if (!currentFolder) {
+                    const folders = Object.keys(this.fs);
+                    container.innerHTML = `
+                        <div class="p-4 h-full flex flex-col">
+                            <div class="text-xs text-[var(--text-secondary)] mb-3 font-medium">Root /</div>
+                            <div class="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                                ${folders.map(f => `
+                                    <button class="explorer-item flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-[var(--glass-highlight)] transition" data-folder="${f}">
+                                        <svg class="w-10 h-10 text-amber-400" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+                                        <span class="text-xs font-medium">${f}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                    container.querySelectorAll('.explorer-item').forEach(btn => {
+                        btn.addEventListener('click', () => this.mountExplorer(container, btn.dataset.folder));
+                    });
+                } else {
+                    const files = Object.keys(this.fs[currentFolder]?.children || {});
+                    container.innerHTML = `
+                        <div class="p-4 h-full flex flex-col">
+                            <div class="flex items-center gap-2 mb-3">
+                                <button id="exp-back" class="px-2.5 py-1 rounded-lg bg-[var(--glass-highlight)] hover:bg-amber-500/20 text-xs font-medium">← Back</button>
+                                <span class="text-xs text-[var(--text-secondary)] font-medium">Root / ${currentFolder}</span>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-auto">
+                                ${files.length === 0 ? '<div class="text-xs text-[var(--text-secondary)]">Empty folder</div>' : ''}
+                                ${files.map(file => `
+                                    <button class="explorer-file flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-[var(--glass-highlight)] transition" data-file="${file}">
+                                        <svg class="w-9 h-9 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                        <span class="text-xs font-medium text-center break-all">${file}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                    container.querySelector('#exp-back')?.addEventListener('click', () => this.mountExplorer(container, null));
+                    container.querySelectorAll('.explorer-file').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            this.openApp('notepad', { folder: currentFolder, filename: btn.dataset.file });
+                        });
+                    });
+                }
+            },
+
+            // (b) Notepad
+            mountNotepad(container, payload = null) {
+                if (!container) return;
+                const folder = payload?.folder || 'Notes';
+                const filename = payload?.filename || 'untitled.txt';
+                const content = this.fs[folder]?.children[filename]?.content || '';
+
+                container.innerHTML = `
+                    <div class="flex flex-col h-full">
+                        <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--glass-border)] bg-[var(--glass-highlight)]">
+                            <div class="flex items-center gap-2 text-xs">
+                                <span class="text-[var(--text-secondary)]">${folder}/</span>
+                                <input id="np-filename" type="text" value="${filename}" class="bg-transparent border border-[var(--glass-border)] rounded px-2 py-0.5 text-xs outline-none w-36" />
+                            </div>
+                            <button id="np-save" class="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium transition">Save</button>
+                        </div>
+                        <textarea id="np-editor" class="flex-1 w-full p-3 bg-transparent outline-none resize-none text-xs leading-relaxed font-mono" style="font-family: var(--mono-font);">${content}</textarea>
+                    </div>
+                `;
+                container.querySelector('#np-save')?.addEventListener('click', () => {
+                    const name = container.querySelector('#np-filename').value.trim() || 'untitled.txt';
+                    const text = container.querySelector('#np-editor').value;
+                    if (!this.fs[folder]) this.fs[folder] = { type: 'folder', children: {} };
+                    this.fs[folder].children[name] = { type: 'file', content: text };
+                    this.notify(`Saved ${folder}/${name}`);
+                });
+            },
+
+            loadNoteIntoEditor(folder, filename) {
+                const contentEl = document.getElementById('content-notepad');
+                if (contentEl) this.mountNotepad(contentEl, { folder, filename });
+            },
+
+            // (c) Calculator
+            mountCalculator(container) {
+                if (!container) return;
+                container.innerHTML = `
+                    <div class="p-3 h-full flex flex-col gap-2">
+                        <div id="calc-display" class="w-full p-3 rounded-xl bg-[var(--input-bg)] border border-[var(--glass-border)] text-right text-2xl font-semibold tabular-nums overflow-x-auto">0</div>
+                        <div class="grid grid-cols-4 gap-2 flex-1">
+                            ${['C','←','%','/','7','8','9','*','4','5','6','-','1','2','3','+','0','.','='].map(k => {
+                                const isOp = ['/', '*', '-', '+', '='].includes(k);
+                                const span = k === '0' ? 'col-span-2' : '';
+                                const bg = k === '=' ? 'bg-amber-600 text-white' : isOp ? 'bg-amber-500/20 text-amber-300' : 'bg-[var(--glass-highlight)]';
+                                return `<button class="calc-btn ${span} ${bg}" data-key="${k}">${k}</button>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+                const display = container.querySelector('#calc-display');
+                let expr = '';
+                container.querySelectorAll('.calc-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const k = btn.dataset.key;
+                        if (k === 'C') expr = '';
+                        else if (k === '←') expr = expr.slice(0, -1);
+                        else if (k === '=') {
+                            try {
+                                const sanitized = expr.replace(/[^0-9+\-*/.%()]/g, '');
+                                expr = sanitized ? String(Function(`"use strict"; return (${sanitized})`)()) : '';
+                            } catch {
+                                expr = 'Error';
+                            }
+                        } else {
+                            if (expr === 'Error') expr = '';
+                            expr += k;
+                        }
+                        display.textContent = expr || '0';
+                    });
+                });
+            },
+
+            // (e) Terminal / Command Prompt
+            mountTerminal(container) {
+                if (!container) return;
+                container.innerHTML = `
+                    <div class="flex flex-col h-full bg-[#120906]/95 text-amber-200 font-mono text-xs p-3" style="font-family: var(--mono-font);">
+                        <div id="term-output" class="flex-1 overflow-auto space-y-1 pb-2 leading-relaxed">
+                            <div class="text-amber-400">ChocolateOS Terminal v2.0 — Type <span class="text-white font-semibold">help</span> to see available commands.</div>
+                        </div>
+                        <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+                            <span id="term-prompt" class="text-amber-400 shrink-0">${this.username}@chocolateos:~$</span>
+                            <input id="term-input" type="text" autocomplete="off" spellcheck="false" class="flex-1 bg-transparent outline-none text-white" autofocus />
+                        </div>
+                    </div>
+                `;
+                const input = container.querySelector('#term-input');
+                const output = container.querySelector('#term-output');
+
+                const print = (text, color = 'text-amber-100') => {
+                    const div = document.createElement('div');
+                    div.className = color + ' whitespace-pre-wrap';
+                    div.textContent = text;
+                    output.appendChild(div);
+                    output.scrollTop = output.scrollHeight;
+                };
+
+                input.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter') return;
+                    const raw = input.value.trim();
+                    input.value = '';
+                    print(`${this.username}@chocolateos:~$ ${raw}`, 'text-white/80');
+                    if (!raw) return;
+
+                    // Handle custom // commands (case-insensitive)
+                    if (raw.startsWith('//')) {
+                        this.handleCustomCommand(raw, print);
+                        return;
+                    }
+
+                    const [cmd, ...args] = raw.split(' ');
+                    switch (cmd.toLowerCase()) {
+                        case 'help':
+                            print(
+                                'Standard commands:\n' +
+                                '  help                                  Show this help menu\n' +
+                                '  ls                                    List virtual root folders\n' +
+                                '  echo <text>                           Print text to terminal\n' +
+                                '  date                                  Show current date and time\n' +
+                                '  whoami                                Display current user\n' +
+                                '  theme <mode>                          Switch UI theme (light | dark)\n' +
+                                '  clear                                 Clear terminal output\n\n' +
+                                'ChocolateOS // commands:\n' +
+                                '  //change = OSUSERNAME to <name>       Change OS username\n' +
+                                '  //change = WALLPAPER to <name>        Change wallpaper (Dark Cocoa, Caramel Swirl, Spiced Mocha, Vanilla Cream)\n' +
+                                '  //change = APPNAME - <old> - to <new> Rename an app across desktop, taskbar & windows\n' +
+                                '  //task = refresh                      Smoothly refresh the OS UI\n' +
+                                '  //task = donothing                    No-op acknowledgment\n' +
+                                '  //printscreen = <text>                Show a floating banner on screen\n' +
+                                '  //textcolor = <color>                 Change OS/terminal text color\n' +
+                                '  //Aboutos                             Show ChocolateOS system info\n' +
+                                '  //t&d                                 Show current time and date'
+                            );
+                            break;
+                        case 'ls':
+                            print(Object.keys(this.fs).join('   '), 'text-amber-300');
+                            break;
+                        case 'echo':
+                            print(args.join(' '));
+                            break;
+                        case 'date':
+                            print(new Date().toString());
+                            break;
+                        case 'whoami':
+                            print(`${this.username} (ChocolateOS Administrator)`);
+                            break;
+                        case 'theme':
+                            if (args[0] === 'light' || args[0] === 'dark') {
+                                this.setTheme(args[0]);
+                                print(`Theme set to ${args[0]}`);
+                            } else {
+                                print('Usage: theme <light|dark>', 'text-rose-400');
+                            }
+                            break;
+                        case 'clear':
+                            output.innerHTML = '';
+                            break;
+                        default:
+                            print(`Command not found: ${cmd}. Type "help".`, 'text-rose-400');
+                    }
+                });
+            },
+
+            // Custom // Terminal Commands Handler
+            handleCustomCommand(raw, print) {
+                // 1. //change = OSUSERNAME to namehere
+                const userMatch = raw.match(/^\/\/change\s*=\s*OSUSERNAME\s+to\s+(.+)$/i);
+                if (userMatch) {
+                    const newName = userMatch[1].trim();
+                    if (!newName) {
+                        print('Usage: //change = OSUSERNAME to <name>', 'text-rose-400');
+                        return;
+                    }
+                    const oldName = this.username;
+                    this.username = newName;
+                    const promptEl = document.getElementById('term-prompt');
+                    if (promptEl) promptEl.textContent = `${this.username}@chocolateos:~$`;
+                    const startLabel = document.getElementById('start-user-label');
+                    if (startLabel) startLabel.textContent = `${this.username}@chocolateos`;
+                    if (this.windows['settings']) {
+                        this.mountSettings(document.getElementById('content-settings'));
+                    }
+                    print(`OS username changed from "${oldName}" to "${newName}".`, 'text-emerald-400');
+                    this.notify(`Welcome, ${newName}!`);
+                    return;
+                }
+
+                // 2. //change = WALLPAPER to wallpapernamehere
+                const wpMatch = raw.match(/^\/\/change\s*=\s*WALLPAPER\s+to\s+(.+)$/i);
+                if (wpMatch) {
+                    const query = wpMatch[1].trim().toLowerCase();
+                    const wpMap = {
+                        'dark cocoa': 'wp-nebula',
+                        'cocoa': 'wp-nebula',
+                        'caramel swirl': 'wp-aurora',
+                        'caramel': 'wp-aurora',
+                        'spiced mocha': 'wp-sunset',
+                        'mocha': 'wp-sunset',
+                        'vanilla cream': 'wp-minimal',
+                        'vanilla': 'wp-minimal'
+                    };
+                    const targetClass = wpMap[query];
+                    if (targetClass) {
+                        this.setWallpaper(targetClass);
+                        print(`Wallpaper changed to "${wpMatch[1].trim()}".`, 'text-emerald-400');
+                    } else {
+                        print(
+                            `Unknown wallpaper "${wpMatch[1].trim()}". Available wallpapers:\n  • Dark Cocoa (or cocoa)\n  • Caramel Swirl (or caramel)\n  • Spiced Mocha (or mocha)\n  • Vanilla Cream (or vanilla)`,
+                            'text-rose-400'
+                        );
+                    }
+                    return;
+                }
+
+                // 3. //change = APPNAME - appnamehere - to namehere
+                const appMatch = raw.match(/^\/\/change\s*=\s*APPNAME\s*-\s*(.+?)\s*-\s*to\s+(.+)$/i);
+                if (appMatch) {
+                    const target = appMatch[1].trim().toLowerCase();
+                    const newName = appMatch[2].trim();
+                    const app = this.apps.find(
+                        a => a.id.toLowerCase() === target || a.name.toLowerCase() === target
+                    );
+                    if (!app) {
+                        print(`App "${appMatch[1].trim()}" not found. Available: ${this.apps.map(a => a.name).join(', ')}`, 'text-rose-400');
+                        return;
+                    }
+                    const oldName = app.name;
+                    app.name = newName;
+                    this.renderDesktopIcons();
+                    this.renderStartMenu();
+                    this.renderTaskbar();
+                    this.updateTaskbarIndicators();
+                    const titleEl = document.querySelector(`.window-titlebar[data-app="${app.id}"] span`);
+                    if (titleEl) titleEl.textContent = newName;
+                    print(`App "${oldName}" renamed to "${newName}".`, 'text-emerald-400');
+                    this.notify(`Renamed ${oldName} → ${newName}`);
+                    return;
+                }
+
+                // 4. //task = refresh
+                if (/^\/\/task\s*=\s*refresh$/i.test(raw)) {
+                    this.refreshOS();
+                    print('OS refreshed smoothly. Icons, taskbar, Start Menu, and clock re-synced.', 'text-emerald-400');
+                    return;
+                }
+
+                // 5. //task = donothing
+                if (/^\/\/task\s*=\s*donothing$/i.test(raw)) {
+                    print('Task acknowledged: doing nothing (no-op).', 'text-amber-300');
+                    return;
+                }
+
+                // 6. //printscreen = texthere
+                const psMatch = raw.match(/^\/\/printscreen\s*=\s*(.+)$/i);
+                if (psMatch) {
+                    const text = psMatch[1].trim();
+                    this.showPrintScreen(text);
+                    print(`Printed to screen: "${text}"`, 'text-emerald-400');
+                    return;
+                }
+
+                // 7. //textcolor = colorname
+                const colorMatch = raw.match(/^\/\/textcolor\s*=\s*(.+)$/i);
+                if (colorMatch) {
+                    const color = colorMatch[1].trim();
+                    if (window.CSS && CSS.supports && CSS.supports('color', color)) {
+                        document.documentElement.style.setProperty('--text-primary', color);
+                        const termOut = document.getElementById('term-output');
+                        if (termOut) termOut.style.color = color;
+                        print(`Text color changed to "${color}".`, 'text-emerald-400');
+                        this.notify(`Text color set to ${color}`);
+                    } else {
+                        print(`Invalid CSS color "${color}". Try names like gold, cyan, white, or hex codes like #ff9900.`, 'text-rose-400');
+                    }
+                    return;
+                }
+
+                // 8. //Aboutos
+                if (/^\/\/aboutos$/i.test(raw)) {
+                    const wpNames = {
+                        'wp-nebula': 'Dark Cocoa',
+                        'wp-aurora': 'Caramel Swirl',
+                        'wp-sunset': 'Spiced Mocha',
+                        'wp-minimal': 'Vanilla Cream'
+                    };
+                    const uptimeSec = Math.floor((Date.now() - this.bootTime) / 1000);
+                    const mins = Math.floor(uptimeSec / 60);
+                    const secs = uptimeSec % 60;
+                    print(
+                        `ChocolateOS — Cocoa Edition v2.0\n` +
+                        `  User:      ${this.username}\n` +
+                        `  Theme:     ${this.theme === 'light' ? 'Creamy Latte (Light)' : 'Dark Espresso (Dark)'}\n` +
+                        `  Wallpaper: ${wpNames[this.wallpaper] || this.wallpaper}\n` +
+                        `  Apps (${this.apps.length}): ${this.apps.map(a => a.name).join(', ')}\n` +
+                        `  Uptime:    ${mins}m ${secs}s (Healthy)`
+                    );
+                    return;
+                }
+
+                // 9. //t&d
+                if (/^\/\/t&d$/i.test(raw)) {
+                    const now = new Date();
+                    print(`Current Time & Date: ${now.toLocaleTimeString()} — ${now.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}`, 'text-amber-300');
+                    return;
+                }
+
+                print(`Unrecognized // command: "${raw}". Type "help" for syntax.`, 'text-rose-400');
+            },
+
+            refreshOS() {
+                const desktop = document.getElementById('desktop');
+                if (desktop) {
+                    desktop.classList.remove('os-refreshing');
+                    void desktop.offsetWidth;
+                    desktop.classList.add('os-refreshing');
+                }
+                this.renderDesktopIcons();
+                this.renderStartMenu();
+                this.renderTaskbar();
+                this.updateTaskbarIndicators();
+                // Normalize z-indexes cleanly
+                let z = 100;
+                Object.values(this.windows)
+                    .sort((a, b) => (parseInt(a.el.style.zIndex) || 0) - (parseInt(b.el.style.zIndex) || 0))
+                    .forEach(w => { w.el.style.zIndex = ++z; });
+                this.zIndexCounter = z;
+                const t = document.getElementById('tray-time');
+                const d = document.getElementById('tray-date');
+                const now = new Date();
+                if (t) t.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                if (d) d.textContent = now.toLocaleDateString([], { month: 'short', day: 'numeric' });
+                this.notify('ChocolateOS refreshed smoothly ✨');
+            },
+
+            showPrintScreen(text) {
+                const banner = document.getElementById('printscreen-banner');
+                if (!banner) return;
+                banner.textContent = text;
+                banner.classList.remove('banner-hidden');
+                clearTimeout(this._printTimer);
+                this._printTimer = setTimeout(() => this.hidePrintScreen(), 4200);
+            },
+
+            hidePrintScreen() {
+                const banner = document.getElementById('printscreen-banner');
+                if (banner) banner.classList.add('banner-hidden');
+            },
+
+            // (e) Settings
+            mountSettings(container) {
+                if (!container) return;
+                container.innerHTML = `
+                    <div class="p-5 space-y-6">
+                        <div>
+                            <h3 class="text-sm font-semibold mb-1">Appearance</h3>
+                            <p class="text-xs text-[var(--text-secondary)] mb-3">Choose your preferred ChocolateOS system theme.</p>
+                            <div class="grid grid-cols-2 gap-3">
+                                <button onclick="NovaOS.setTheme('dark')" class="p-3 rounded-xl border border-[var(--glass-border)] bg-[#24150f] text-amber-50 text-xs font-medium hover:ring-2 hover:ring-amber-400 transition">
+                                    Dark Espresso
+                                </button>
+                                <button onclick="NovaOS.setTheme('light')" class="p-3 rounded-xl border border-[var(--glass-border)] bg-[#f7ecde] text-[#2c1810] text-xs font-medium hover:ring-2 hover:ring-amber-700 transition">
+                                    Creamy Latte
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h3 class="text-sm font-semibold mb-1">Desktop Wallpaper</h3>
+                            <p class="text-xs text-[var(--text-secondary)] mb-3">Select a chocolate-inspired backdrop with smooth cross-fade transitions.</p>
+                            <div class="grid grid-cols-2 gap-3">
+                                <button onclick="NovaOS.setWallpaper('wp-nebula')" class="h-20 rounded-xl wp-nebula border border-white/20 flex items-end p-2 text-xs font-semibold text-white shadow hover:scale-[1.02] transition">Dark Cocoa</button>
+                                <button onclick="NovaOS.setWallpaper('wp-aurora')" class="h-20 rounded-xl wp-aurora border border-white/20 flex items-end p-2 text-xs font-semibold text-white shadow hover:scale-[1.02] transition">Caramel Swirl</button>
+                                <button onclick="NovaOS.setWallpaper('wp-sunset')" class="h-20 rounded-xl wp-sunset border border-white/20 flex items-end p-2 text-xs font-semibold text-white shadow hover:scale-[1.02] transition">Spiced Mocha</button>
+                                <button onclick="NovaOS.setWallpaper('wp-minimal')" class="h-20 rounded-xl wp-minimal border border-amber-900/20 flex items-end p-2 text-xs font-semibold text-[#2c1810] shadow hover:scale-[1.02] transition">Vanilla Cream</button>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 border-t border-[var(--glass-border)]">
+                            <h3 class="text-sm font-semibold mb-1">About ChocolateOS</h3>
+                            <p class="text-xs text-[var(--text-secondary)]">Version 2.0 (Cocoa Edition) — Interactive Browser OS</p>
+                            <p class="text-xs text-[var(--text-secondary)] mt-1">Current User: <span class="font-semibold text-[var(--text-primary)]">${this.username}</span></p>
+                        </div>
+                    </div>
+                `;
+            },
+
+            // (f) Camera App
+            mountCamera(container) {
+                if (!container) return;
+                const filters = [
+                    { name: 'Normal', css: 'none' },
+                    { name: 'Warm Cocoa', css: 'sepia(0.35) contrast(1.08) brightness(0.95) saturate(1.15)' },
+                    { name: 'Vintage Sepia', css: 'sepia(0.85) contrast(1.05)' },
+                    { name: 'Noir', css: 'grayscale(1) contrast(1.25)' },
+                    { name: 'Vivid Caramel', css: 'saturate(1.5) brightness(1.05) contrast(1.08)' }
+                ];
+
+                container.innerHTML = `
+                    <div class="flex flex-col h-full bg-[#120906] text-amber-50 select-none">
+                        <div class="relative flex-1 overflow-hidden flex items-center justify-center bg-black">
+                            <video id="cam-video" autoplay playsinline muted class="w-full h-full object-cover transition-all duration-300" style="transform: scaleX(-1);"></video>
+                            <canvas id="cam-sim-canvas" class="hidden w-full h-full object-cover"></canvas>
+                            <div id="cam-flash" class="pointer-events-none absolute inset-0 bg-white opacity-0"></div>
+                            <div id="cam-sim-badge" class="hidden absolute top-3 left-3 flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur border border-amber-500/30 text-[11px]">
+                                <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                                <span>Studio Preview Mode</span>
+                                <button onclick="NovaOS.startCamera()" class="ml-1 underline text-amber-300 hover:text-white">Retry Webcam</button>
+                            </div>
+                            <button onclick="NovaOS.toggleCameraMirror()" title="Mirror Camera" class="absolute top-3 right-3 px-2.5 py-1.5 rounded-lg bg-black/55 hover:bg-black/75 border border-white/15 text-[11px] font-medium backdrop-blur transition">
+                                Mirror
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 px-3 py-2 bg-[#1c100a] border-t border-white/10 overflow-x-auto">
+                            ${filters.map((f, i) => `
+                                <button onclick="NovaOS.setCameraFilter('${f.css}', this)"
+                                    class="cam-filter-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-medium transition ${i === 0 ? 'bg-amber-600 text-white' : 'bg-white/10 text-amber-100 hover:bg-white/20'}">
+                                    ${f.name}
+                                </button>
+                            `).join('')}
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3 px-4 py-3 bg-[#160c08] border-t border-white/10">
+                            <div id="cam-gallery" class="flex items-center gap-1.5 overflow-x-auto max-w-[45%] min-h-[42px]">
+                                ${this.cameraPhotos.length === 0 ? '<span class="text-[11px] text-amber-200/50">No photos yet</span>' : ''}
+                            </div>
+                            <button onclick="NovaOS.capturePhoto()" title="Take Photo" class="w-14 h-14 rounded-full bg-white/95 p-1 shadow-lg hover:scale-105 active:scale-95 transition shrink-0">
+                                <div class="w-full h-full rounded-full border-2 border-[#160c08] bg-white hover:bg-amber-100 transition"></div>
+                            </button>
+                            <button onclick="NovaOS.openApp('explorer')" class="text-[11px] px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition shrink-0">
+                                Open Pictures
+                            </button>
+                        </div>
+                    </div>
+                `;
+                this.renderCameraGallery();
+                this.startCamera();
+            },
+
+            async startCamera() {
+                const video = document.getElementById('cam-video');
+                const simCanvas = document.getElementById('cam-sim-canvas');
+                const badge = document.getElementById('cam-sim-badge');
+                if (!video || !simCanvas) return;
+
+                this.stopCamera();
+                try {
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        throw new Error('No mediaDevices');
+                    }
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    this.cameraStream = stream;
+                    video.srcObject = stream;
+                    video.classList.remove('hidden');
+                    simCanvas.classList.add('hidden');
+                    badge.classList.add('hidden');
+                } catch {
+                    video.classList.add('hidden');
+                    simCanvas.classList.remove('hidden');
+                    badge.classList.remove('hidden');
+                    this.startCameraSimulation(simCanvas);
+                }
+            },
+
+            startCameraSimulation(canvas) {
+                const ctx = canvas.getContext('2d');
+                let t = 0;
+                const draw = () => {
+                    if (!document.getElementById('cam-sim-canvas')) return;
+                    canvas.width = canvas.clientWidth || 640;
+                    canvas.height = canvas.clientHeight || 360;
+                    const w = canvas.width, h = canvas.height;
+                    const grad = ctx.createLinearGradient(0, 0, w, h);
+                    grad.addColorStop(0, '#2a160e');
+                    grad.addColorStop(0.5, '#4e2817');
+                    grad.addColorStop(1, '#1a0d08');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, w, h);
+
+                    for (let i = 0; i < 6; i++) {
+                        const x = w * 0.5 + Math.cos(t * 0.6 + i * 1.1) * (w * 0.32);
+                        const y = h * 0.5 + Math.sin(t * 0.5 + i * 1.3) * (h * 0.28);
+                        const r = 40 + i * 12;
+                        const rg = ctx.createRadialGradient(x, y, 4, x, y, r);
+                        rg.addColorStop(0, 'rgba(245, 176, 98, 0.35)');
+                        rg.addColorStop(1, 'rgba(245, 176, 98, 0)');
+                        ctx.fillStyle = rg;
+                        ctx.beginPath();
+                        ctx.arc(x, y, r, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    ctx.strokeStyle = 'rgba(255, 240, 220, 0.28)';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(w * 0.15, h * 0.15, w * 0.7, h * 0.7);
+                    ctx.fillStyle = 'rgba(255, 240, 220, 0.85)';
+                    ctx.font = '600 14px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('ChocolateOS Studio Camera Preview', w / 2, h / 2 - 6);
+                    ctx.font = '12px Inter, sans-serif';
+                    ctx.fillStyle = 'rgba(245, 200, 150, 0.75)';
+                    ctx.fillText('Webcam unavailable — tap shutter to snap a studio card', w / 2, h / 2 + 16);
+
+                    t += 0.025;
+                    this.cameraSimRAF = requestAnimationFrame(draw);
+                };
+                draw();
+            },
+
+            stopCamera() {
+                if (this.cameraStream) {
+                    this.cameraStream.getTracks().forEach(track => track.stop());
+                    this.cameraStream = null;
+                }
+                if (this.cameraSimRAF) {
+                    cancelAnimationFrame(this.cameraSimRAF);
+                    this.cameraSimRAF = null;
+                }
+            },
+
+            toggleCameraMirror() {
+                this.cameraMirrored = !this.cameraMirrored;
+                const video = document.getElementById('cam-video');
+                if (video) video.style.transform = this.cameraMirrored ? 'scaleX(-1)' : 'scaleX(1)';
+            },
+
+            setCameraFilter(css, btn) {
+                this.cameraFilter = css;
+                const video = document.getElementById('cam-video');
+                const sim = document.getElementById('cam-sim-canvas');
+                if (video) video.style.filter = css;
+                if (sim) sim.style.filter = css;
+                document.querySelectorAll('.cam-filter-btn').forEach(b => {
+                    b.classList.remove('bg-amber-600', 'text-white');
+                    b.classList.add('bg-white/10', 'text-amber-100');
+                });
+                btn.classList.add('bg-amber-600', 'text-white');
+                btn.classList.remove('bg-white/10', 'text-amber-100');
+            },
+
+            capturePhoto() {
+                const video = document.getElementById('cam-video');
+                const sim = document.getElementById('cam-sim-canvas');
+                const flash = document.getElementById('cam-flash');
+                if (flash) {
+                    flash.classList.remove('camera-flash');
+                    void flash.offsetWidth;
+                    flash.classList.add('camera-flash');
+                }
+
+                const snap = document.createElement('canvas');
+                const source = (video && !video.classList.contains('hidden') && video.videoWidth) ? video : sim;
+                if (!source) return;
+                snap.width = source.videoWidth || source.width || 640;
+                snap.height = source.videoHeight || source.height || 360;
+                const ctx = snap.getContext('2d');
+                ctx.filter = this.cameraFilter || 'none';
+                if (source === video && this.cameraMirrored) {
+                    ctx.translate(snap.width, 0);
+                    ctx.scale(-1, 1);
+                }
+                ctx.drawImage(source, 0, 0, snap.width, snap.height);
+
+                const dataUrl = snap.toDataURL('image/png');
+                const filename = `photo_${Date.now()}.png`;
+                this.cameraPhotos.unshift({ filename, dataUrl });
+                this.fs['Pictures'].children[filename] = {
+                    type: 'file',
+                    content: `[Captured Photo: ${filename}]\nSaved from ChocolateOS Camera.\nData length: ${dataUrl.length} bytes.`
+                };
+                this.renderCameraGallery();
+                this.notify(`Photo saved to Pictures/${filename}`);
+            },
+
+            renderCameraGallery() {
+                const gallery = document.getElementById('cam-gallery');
+                if (!gallery || this.cameraPhotos.length === 0) return;
+                gallery.innerHTML = this.cameraPhotos.slice(0, 6).map(p => `
+                    <img src="${p.dataUrl}" title="${p.filename}" class="w-10 h-10 rounded-lg object-cover border border-amber-400/40 shrink-0" />
+                `).join('');
+            },
+
+            // (g) Google Chrome App
+            mountChrome(container) {
+                if (!container) return;
+                container.innerHTML = `
+                    <div class="flex flex-col h-full bg-[#1e1410] text-amber-50">
+                        <div class="flex items-center gap-1 px-2 pt-2 bg-[#160e0b] border-b border-white/10">
+                            <div id="chrome-tabs" class="flex items-center gap-1 overflow-x-auto max-w-[calc(100%-36px)]"></div>
+                            <button onclick="NovaOS.chromeNewTab('chocolate://home')" title="New Tab" class="w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center text-sm shrink-0">+</button>
+                        </div>
+
+                        <div class="flex items-center gap-2 px-2.5 py-2 bg-[#261812] border-b border-white/10">
+                            <button onclick="NovaOS.chromeNavHistory(-1)" title="Back" class="p-1.5 rounded-lg hover:bg-white/10 text-xs">←</button>
+                            <button onclick="NovaOS.chromeNavHistory(1)" title="Forward" class="p-1.5 rounded-lg hover:bg-white/10 text-xs">→</button>
+                            <button onclick="NovaOS.chromeRefresh()" title="Refresh" class="p-1.5 rounded-lg hover:bg-white/10 text-xs">↻</button>
+                            <button onclick="NovaOS.chromeNavigate('chocolate://home')" title="Home" class="p-1.5 rounded-lg hover:bg-white/10 text-xs">⌂</button>
+                            <input id="chrome-omnibox" type="text" placeholder="Search ChocolateOS or enter URL..."
+                                class="flex-1 px-3 py-1.5 rounded-full bg-[#140c09] border border-white/15 text-xs text-amber-50 outline-none focus:border-amber-500 transition"
+                                onkeydown="if(event.key==='Enter') NovaOS.chromeNavigate(this.value)" />
+                        </div>
+
+                        <div class="flex items-center gap-2 px-3 py-1 bg-[#221510] border-b border-white/10 text-[11px] overflow-x-auto">
+                            <button onclick="NovaOS.chromeNavigate('chocolate://home')" class="shrink-0 px-2 py-0.5 rounded hover:bg-white/10">ChocolateOS Home</button>
+                            <button onclick="NovaOS.chromeNavigate('https://en.wikipedia.org')" class="shrink-0 px-2 py-0.5 rounded hover:bg-white/10">Wikipedia</button>
+                            <button onclick="NovaOS.chromeNavigate('https://example.com')" class="shrink-0 px-2 py-0.5 rounded hover:bg-white/10">Example</button>
+                            <button onclick="NovaOS.chromeNavigate('https://duckduckgo.com')" class="shrink-0 px-2 py-0.5 rounded hover:bg-white/10">DuckDuckGo</button>
+                            <button onclick="NovaOS.chromeNavigate('https://www.youtube.com/results?search_query=chocolate+art')" class="shrink-0 px-2 py-0.5 rounded hover:bg-white/10">YouTube Search</button>
+                        </div>
+
+                        <div id="chrome-viewport" class="relative flex-1 bg-white overflow-auto"></div>
+                    </div>
+                `;
+                if (this.chromeTabs.length === 0) {
+                    this.chromeNewTab('chocolate://home');
+                } else {
+                    this.renderChromeTabs();
+                    this.renderChromeViewport();
+                }
+            },
+
+            chromeNewTab(url = 'chocolate://home') {
+                const id = ++this.chromeTabCounter;
+                this.chromeTabs.push({ id, title: 'New Tab', url, history: [url], historyIndex: 0 });
+                this.chromeActiveTabId = id;
+                this.renderChromeTabs();
+                this.renderChromeViewport();
+            },
+
+            chromeCloseTab(id, e) {
+                e.stopPropagation();
+                if (this.chromeTabs.length === 1) {
+                    this.chromeTabs[0].url = 'chocolate://home';
+                    this.chromeTabs[0].title = 'New Tab';
+                } else {
+                    this.chromeTabs = this.chromeTabs.filter(t => t.id !== id);
+                    if (this.chromeActiveTabId === id) {
+                        this.chromeActiveTabId = this.chromeTabs[this.chromeTabs.length - 1].id;
+                    }
+                }
+                this.renderChromeTabs();
+                this.renderChromeViewport();
+            },
+
+            chromeSwitchTab(id) {
+                this.chromeActiveTabId = id;
+                this.renderChromeTabs();
+                this.renderChromeViewport();
+            },
+
+            chromeNavigate(input) {
+                const tab = this.chromeTabs.find(t => t.id === this.chromeActiveTabId);
+                if (!tab) return;
+                let url = (input || '').trim();
+                if (!url) url = 'chocolate://home';
+                else if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('chocolate://')) {
+                    if (url.includes('.') && !url.includes(' ')) {
+                        url = 'https://' + url;
+                    } else {
+                        url = 'chocolate://search?q=' + encodeURIComponent(url);
+                    }
+                }
+                tab.url = url;
+                tab.title = url.startsWith('chocolate://home') ? 'New Tab' :
+                            url.startsWith('chocolate://about') ? 'About Chrome' :
+                            url.startsWith('chocolate://search') ? `Search: ${decodeURIComponent(url.split('?q=')[1] || '')}` :
+                            url.replace(/^https?:\/\//, '').split('/')[0];
+                tab.history = tab.history.slice(0, tab.historyIndex + 1);
+                tab.history.push(url);
+                tab.historyIndex = tab.history.length - 1;
+                this.renderChromeTabs();
+                this.renderChromeViewport();
+            },
+
+            chromeNavHistory(delta) {
+                const tab = this.chromeTabs.find(t => t.id === this.chromeActiveTabId);
+                if (!tab) return;
+                const next = tab.historyIndex + delta;
+                if (next >= 0 && next < tab.history.length) {
+                    tab.historyIndex = next;
+                    tab.url = tab.history[next];
+                    this.renderChromeViewport();
+                }
+            },
+
+            chromeRefresh() {
+                this.renderChromeViewport();
+            },
+
+            renderChromeTabs() {
+                const bar = document.getElementById('chrome-tabs');
+                if (!bar) return;
+                bar.innerHTML = this.chromeTabs.map(t => `
+                    <div onclick="NovaOS.chromeSwitchTab(${t.id})"
+                        class="flex items-center gap-2 px-3 py-1.5 rounded-t-lg text-xs cursor-pointer transition max-w-[160px] shrink-0 ${
+                            t.id === this.chromeActiveTabId ? 'bg-[#261812] text-amber-50' : 'text-amber-200/60 hover:bg-white/5'
+                        }">
+                        <span class="truncate">${t.title}</span>
+                        <button onclick="NovaOS.chromeCloseTab(${t.id}, event)" class="hover:text-rose-400 text-[11px]">×</button>
+                    </div>
+                `).join('');
+            },
+
+            renderChromeViewport() {
+                const vp = document.getElementById('chrome-viewport');
+                const omnibox = document.getElementById('chrome-omnibox');
+                const tab = this.chromeTabs.find(t => t.id === this.chromeActiveTabId);
+                if (!vp || !tab) return;
+                if (omnibox) omnibox.value = tab.url;
+
+                if (tab.url === 'chocolate://home') {
+                    vp.innerHTML = `
+                        <div class="min-h-full flex flex-col items-center justify-center p-6 bg-gradient-to-b from-[#fdf8f2] to-[#f2e4d3] text-[#2c1810]">
+                            <h1 class="text-5xl font-bold tracking-tight mb-6">
+                                <span class="text-[#8b4513]">G</span><span class="text-[#d9822b]">o</span><span class="text-[#b86b24]">o</span><span class="text-[#8b4513]">g</span><span class="text-[#5c3218]">l</span><span class="text-[#d9822b]">e</span>
+                            </h1>
+                            <div class="w-full max-w-md flex items-center bg-white rounded-full shadow-md border border-amber-900/15 px-4 py-2.5 mb-8">
+                                <input type="text" placeholder="Search the web or type a URL" class="flex-1 bg-transparent outline-none text-sm text-[#2c1810]"
+                                    onkeydown="if(event.key==='Enter') NovaOS.chromeNavigate(this.value)" />
+                                <button onclick="NovaOS.chromeNavigate(this.previousElementSibling.value)" class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-600 text-white hover:bg-amber-500">Search</button>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-lg w-full">
+                                ${[
+                                    { label: 'Wikipedia', url: 'https://en.wikipedia.org', icon: 'W' },
+                                    { label: 'Example', url: 'https://example.com', icon: 'E' },
+                                    { label: 'DuckDuckGo', url: 'https://duckduckgo.com', icon: 'D' },
+                                    { label: 'About', url: 'chocolate://about', icon: 'C' }
+                                ].map(s => `
+                                    <button onclick="NovaOS.chromeNavigate('${s.url}')" class="flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-amber-900/10 transition">
+                                        <div class="w-11 h-11 rounded-full bg-amber-800 text-amber-50 font-bold flex items-center justify-center shadow">${s.icon}</div>
+                                        <span class="text-xs font-medium">${s.label}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                } else if (tab.url === 'chocolate://about') {
+                    vp.innerHTML = `
+                        <div class="p-8 bg-[#fdf8f2] text-[#2c1810] min-h-full">
+                            <h2 class="text-2xl font-bold mb-2">Chrome for ChocolateOS</h2>
+                            <p class="text-sm text-amber-900/75 mb-4">Version 126.0 (Cocoa Edition) — Simulated interactive browser inside ChocolateOS.</p>
+                            <p class="text-xs text-amber-900/60">Note: Many external websites send <code>X-Frame-Options</code> headers that prevent iframe embedding inside web apps.</p>
+                        </div>
+                    `;
+                } else if (tab.url.startsWith('chocolate://search?q=')) {
+                    const q = decodeURIComponent(tab.url.split('?q=')[1] || '');
+                    vp.innerHTML = `
+                        <div class="p-6 bg-[#fdf8f2] text-[#2c1810] min-h-full space-y-5">
+                            <div class="text-xs text-amber-900/60">Showing simulated results for <strong>"${q}"</strong></div>
+                            <div class="space-y-4 max-w-xl">
+                                <div class="p-4 rounded-xl bg-white border border-amber-900/10 shadow-sm">
+                                    <button onclick="NovaOS.chromeNavigate('https://en.wikipedia.org/wiki/${encodeURIComponent(q)}')" class="text-amber-700 font-semibold text-sm hover:underline">${q} — Wikipedia</button>
+                                    <p class="text-xs text-stone-600 mt-1">Explore encyclopedic information about ${q}. (External site may block iframe embedding.)</p>
+                                </div>
+                                <div class="p-4 rounded-xl bg-white border border-amber-900/10 shadow-sm">
+                                    <button onclick="NovaOS.chromeNavigate('chocolate://about')" class="text-amber-700 font-semibold text-sm hover:underline">ChocolateOS Knowledge Base: ${q}</button>
+                                    <p class="text-xs text-stone-600 mt-1">Learn how ${q} fits inside the ChocolateOS Cocoa Edition ecosystem.</p>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    vp.innerHTML = `
+                        <div class="flex flex-col h-full">
+                            <div class="px-3 py-1.5 bg-amber-100 text-amber-900 text-[11px] flex items-center justify-between border-b border-amber-300">
+                                <span>Tip: Some sites block iframe embedding (<code>X-Frame-Options</code>).</span>
+                                <a href="${tab.url}" target="_blank" rel="noopener noreferrer" class="underline font-semibold">Open in real tab</a>
+                            </div>
+                            <iframe src="${tab.url}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" class="flex-1 w-full border-0 bg-white"></iframe>
+                        </div>
+                    `;
+                }
+            }
+        };
+
+        // Start ChocolateOS safely on window load (with fallback if already loaded)
+        if (document.readyState === 'complete') {
+            NovaOS.init();
+        } else {
+            window.addEventListener('load', () => NovaOS.init());
+        }
+    </script>
+</body>
+</html>
